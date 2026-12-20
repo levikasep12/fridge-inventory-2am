@@ -1,52 +1,63 @@
 #!/usr/bin/env python3
-"""Write one fridge complaint line to entry.txt.
+"""Emit the refrigerator's 2 AM complaint as entry.txt.
 
-Stdlib only. The output directory comes from MAKEFUN_OUTPUT_DIR,
-then OUTPUT_DIR, then /output -- never from the current directory,
-so this runs identically from anywhere.
+The destination folder is taken from the environment
+(MAKEFUN_OUTPUT_DIR first, OUTPUT_DIR second) and otherwise
+defaults to /output. Nothing here looks at the working
+directory, so the result is the same wherever it is launched.
 """
 
 import os
 import sys
 from pathlib import Path
 
-# Revised: a cold stock-take beats a generic scolding -- expired
-# yogurt, an ex's hot sauce, and the barefoot hope that staring
-# hard enough will promote pickles to cake.
-LINE = (
+# The joke is a cold stock-take at the open door: expired
+# yogurt, an ex's hot sauce, and a barefoot visitor hoping
+# that staring hard enough can promote pickles into cake.
+COMPLAINT = (
     "2 AM, door wide open: inventory is expired yogurt, your ex's "
     "hot sauce, and you barefoot hoping staring turns pickles into cake."
 )
+MAX_CHARS = 139
 
 
-def output_dir() -> Path:
-    for var in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
-        value = os.environ.get(var)
-        if value:
-            return Path(value)
+def destination() -> Path:
+    """Pick the output folder without consulting the cwd."""
+    for name in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
+        configured = os.environ.get(name)
+        if configured:
+            return Path(configured)
     return Path("/output")
 
 
+def check_complaint(text: str) -> str | None:
+    """Return a problem description, or None when text is fit."""
+    if not text:
+        return "the complaint is empty"
+    if "\n" in text or "\r" in text:
+        return "the complaint must stay on one line"
+    if len(text) > MAX_CHARS:
+        return f"the complaint runs {len(text)} chars, over {MAX_CHARS}"
+    return None
+
+
 def main() -> int:
-    line = LINE.strip()
-    if not line or "\n" in line or "\r" in line:
-        print("error: entry must be exactly one non-empty line", file=sys.stderr)
-        return 1
-    if len(line) > 139:
-        print(f"error: entry is {len(line)} chars, limit is 139", file=sys.stderr)
+    text = COMPLAINT.strip()
+    problem = check_complaint(text)
+    if problem is not None:
+        print(f"refusing to write: {problem}", file=sys.stderr)
         return 1
 
-    target_dir = output_dir()
-    target_dir.mkdir(parents=True, exist_ok=True)
-    target = target_dir / "entry.txt"
-    payload = (line + "\n").encode("utf-8")
-    target.write_bytes(payload)
+    folder = destination()
+    folder.mkdir(parents=True, exist_ok=True)
+    entry = folder / "entry.txt"
+    blob = f"{text}\n".encode("utf-8")
+    entry.write_bytes(blob)
 
-    # Read back and verify byte-for-byte before claiming success.
-    if target.read_bytes() != payload:
-        print("error: read-back verification failed", file=sys.stderr)
+    if entry.read_bytes() != blob:
+        print("refusing to claim success: read-back differs", file=sys.stderr)
         return 1
-    print(f"wrote {target} ({len(line)} chars)")
+    print(f"entry.txt written to {folder} ({len(text)} chars)")
     return 0
 
 
